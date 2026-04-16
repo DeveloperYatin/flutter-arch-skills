@@ -1,6 +1,10 @@
-# Flutter Localization Skill
+# Flutter Localization
 
-Generic skill for implementing internationalization (i18n) and localization (l10n) in Flutter applications using the official `gen-l10n` tooling.
+> **What:** Patterns for internationalization (i18n) and localization (l10n) in Flutter using the official `gen-l10n` tooling — ARB files, placeholders, plurals, and runtime locale switching.
+> **When to use:** Adding translatable strings, supporting new languages, or setting up localization infrastructure.
+> **Depends on:** Optionally pairs with `flutter-bloc-pattern` or `flutter-cubit-pattern` for runtime locale switching.
+
+The recommended approach for Flutter localization is ARB files with `flutter gen-l10n`, which generates strongly typed localization classes. This is the official Flutter-team-endorsed method.
 
 ## Architecture
 
@@ -24,6 +28,8 @@ template-arb-file: app_en.arb
 output-localization-file: app_localizations.dart
 output-class: AppLocalizations
 output-dir: lib/localization/gen
+synthetic-package: false    # Avoids import path issues, recommended
+nullable-getter: false      # Makes AppLocalizations.of(context) non-nullable
 ```
 
 ## ARB File Format
@@ -185,7 +191,7 @@ MaterialApp.router(
 ## Usage in Widgets
 
 ```dart
-// Access localized strings
+// Access localized strings — prefer the non-null assertion or extension approach
 final l10n = AppLocalizations.of(context)!;
 
 Text(l10n.loginTitle);
@@ -193,16 +199,26 @@ Text(l10n.otpCodeSentTo('+91 9876543210'));
 Text(l10n.itemCount(3));
 ```
 
-Shorthand with an extension (optional):
+Shorthand with an extension (recommended):
 
 ```dart
 extension BuildContextL10n on BuildContext {
   AppLocalizations get l10n => AppLocalizations.of(this)!;
 }
 
-// Usage
+// Usage — cleaner and consistent across the codebase
 Text(context.l10n.loginTitle);
 ```
+
+## Accessibility Considerations
+
+- Ensure all user-visible text is localized, including:
+  - Semantic labels for images and icons (`Semantics` widget)
+  - Tooltip text
+  - Error messages and validation text
+  - Snackbar and dialog content
+- Use `Directionality` or `TextDirection` for RTL language support
+- Test with screen readers in each supported locale
 
 ## Locale Switching at Runtime
 
@@ -244,6 +260,9 @@ The `MaterialApp` rebuilds with the new locale when the BLoC state changes.
 
 - **Missing translations**: if a key exists in the template but not in a translation file, `gen-l10n` uses the template value as fallback. This is fine for development but should be caught before release
 - **Editing generated files**: never edit files in `gen/` — they're overwritten on each `flutter gen-l10n` run
-- **Hardcoded strings in widgets**: all user-visible text should come from ARB files, not inline strings
-- **Forgetting `flutter gen-l10n`**: after modifying ARB files, always regenerate before building
+- **Hardcoded strings in widgets**: all user-visible text should come from ARB files, not inline strings. This includes error messages, tooltips, and semantic labels
+- **Forgetting `flutter gen-l10n`**: after modifying ARB files, always regenerate before building. Consider adding `synthetic-package: false` to `l10n.yaml` to avoid import issues
 - **Special characters**: use `'` for apostrophes in ICU messages, escape with `''` if needed
+- **Long strings**: for multi-line or HTML-rich content, keep the ARB value on a single line and handle formatting in the widget
+- **Missing `@@locale`**: every ARB file must have the `@@locale` key — omitting it can cause locale detection issues
+- **Not testing with real devices**: always test localized text on actual devices to catch overflow, truncation, and RTL layout issues

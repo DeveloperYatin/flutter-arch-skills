@@ -1,6 +1,8 @@
-# Flutter Testing Skill
+# Flutter Testing
 
-Generic skill for writing unit, BLoC, and widget tests in Flutter projects.
+> **What:** Patterns for writing unit, BLoC/Cubit, widget, and integration tests in Flutter using `flutter_test`, `bloc_test`, and `mocktail`.
+> **When to use:** Writing tests for use cases, mappers, repositories, BLoCs, Cubits, or widgets.
+> **Depends on:** Works alongside all other skill files — testing patterns mirror the architecture patterns.
 
 ## Test Directory Structure
 
@@ -40,7 +42,12 @@ dev_dependencies:
     sdk: flutter
   bloc_test: ^9.0.0       # blocTest helper for BLoC testing
   mocktail: ^1.0.0         # Mock generation without codegen
+  very_good_analysis: ^6.0.0  # Recommended lint rules (optional)
 ```
+
+Prefer `mocktail` over `mockito` — it requires no code generation and has a cleaner API. If the project already uses `mockito`, stay consistent.
+
+Note: BLoC 9.0+ consumers (`BlocListener`, `BlocConsumer`) automatically verify `context.mounted` before executing callbacks, eliminating the "use-after-dispose" category of errors in tests and production.
 
 ## Unit Tests
 
@@ -287,12 +294,59 @@ setUpAll(() {
 
 | Layer | What to test | Priority |
 |---|---|---|
-| **BLoC** | Every event → state transition, all response branches, edge cases | High |
+| **BLoC** | Every event → state transition, all response branches, edge cases, event transformers | High |
 | **Use Case** | Correct delegation to repository, response conversion | Medium |
 | **Mapper** | DTO → entity mapping, null handling, edge values | Medium |
-| **Repository** | Response conversion, error handling | Medium |
+| **Repository** | Response conversion, error handling, caching logic | Medium |
 | **Utilities** | Pure functions, extensions, helpers | Medium |
-| **Widgets** | Critical user flows, form validation | Lower (harder to maintain) |
+| **Widgets** | Critical user flows, form validation, accessibility | Lower (harder to maintain) |
+
+## Golden Tests (Visual Regression)
+
+For UI-heavy features, consider golden tests to catch visual regressions:
+
+```dart
+testWidgets('feature screen matches golden', (tester) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      home: BlocProvider<FeatureBloc>.value(
+        value: mockBloc,
+        child: const FeatureScreen(),
+      ),
+    ),
+  );
+
+  await expectLater(
+    find.byType(FeatureScreen),
+    matchesGoldenFile('goldens/feature_screen.png'),
+  );
+});
+```
+
+## Integration Tests
+
+For critical user flows, write integration tests in `integration_test/`:
+
+```dart
+// integration_test/app_test.dart
+import 'package:integration_test/integration_test.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('full login flow', (tester) async {
+    app.main();
+    await tester.pumpAndSettle();
+
+    // Interact with real widgets
+    await tester.enterText(find.byKey(const Key('email_field')), '[email]');
+    await tester.tap(find.byKey(const Key('login_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dashboard'), findsOneWidget);
+  });
+}
+```
 
 ## Running Tests
 
@@ -313,7 +367,21 @@ flutter test --name "emits.*loading"
 ## Common Pitfalls
 
 - **Not closing BLoCs in tests**: always call `bloc.close()` in standalone tests, or let `blocTest` handle it
-- **Missing `registerFallbackValue`**: mocktail requires fallback values for `any()` matchers with custom types
-- **Testing implementation, not behavior**: test what states are emitted, not internal method calls
+- **Missing `registerFallbackValue`**: mocktail requires fallback values for `any()` matchers with custom types. Register them in `setUpAll`
+- **Testing implementation, not behavior**: test what states are emitted, not internal method calls. Verify mock interactions sparingly
 - **Flaky async tests**: use `blocTest`'s `wait` parameter or `await Future.delayed` for debounced events
 - **Shared mutable state**: use `setUp` to create fresh mocks for each test — never share mock instances across tests
+- **Not testing error paths**: always test server error, connection error, and unknown error branches — not just the happy path
+- **Overly specific matchers**: prefer `isA<T>().having(...)` over exact object equality when only certain fields matter
+- **Missing `pumpAndSettle` in widget tests**: after triggering actions, call `await tester.pumpAndSettle()` to let animations and async operations complete
+- **Not resetting service locator**: if using `get_it` or `AppDI`, always reset in `tearDown` to avoid test pollution
+
+## Test Organization Best Practices
+
+- Use `group()` to organize related tests within a file
+- Name tests descriptively: `'emits [loading, success] when load succeeds'` not `'test 1'`
+- Follow the Arrange-Act-Assert (AAA) pattern consistently
+- Keep test files focused — one test file per class under test
+- Extract shared test data into `helpers/test_data.dart`
+- Extract shared mocks into `helpers/mocks.dart`
+- Use `setUp` and `tearDown` for common setup/cleanup, `setUpAll` and `tearDownAll` for expensive one-time operations
