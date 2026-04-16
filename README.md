@@ -37,7 +37,7 @@ These are plain markdown documents — they work with any AI-powered IDE, editor
 ### 1. Clone or download this repo
 
 ```bash
-git clone https://github.com/<your-org>/flutter-architecture-skills.git
+git clone https://github.com/DeveloperYatin/flutter-architecture-skills.git
 ```
 
 ### 2. Set up for your IDE
